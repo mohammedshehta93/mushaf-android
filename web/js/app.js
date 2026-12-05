@@ -79,6 +79,7 @@ async function renderPage(el, n) {
     frag.appendChild(d);
   });
   inner.appendChild(frag);
+  fitInk(el, n);
   // like the printed page: juz and surah on top, hizb and page number at the bottom
   const head = document.createElement('div'); head.className = 'pghead';
   head.innerHTML = `<span>الجزء ${JUZ_NAMES[juzOfPage(n) - 1]}</span><span>${esc(surahOfPage(n).name)}</span>`;
@@ -88,6 +89,28 @@ async function renderPage(el, n) {
   if (isBookmarked(n)) { const r = document.createElement('div'); r.className = 'ribbon'; el.appendChild(r); }
   el.dataset.state = 'done';
   decorate();
+}
+
+/**
+ * A few glyphs draw ink past their own box (e.g. the «و» of «وَقَالُواْ» at the start of page 146), so it fell off the
+ * page edge. Shift (or, if both ends overflow, narrow) such a line so all its ink stays on the page.
+ */
+function fitInk(el, n) {
+  const box = el.getBoundingClientRect(), minX = box.left + 3, maxX = box.right - 3;
+  measureCtx.font = `100px p${n}`;
+  $$('.line', el).forEach((d) => {
+    const sp = d.querySelectorAll('span'); if (!sp.length) return;
+    const size = parseFloat(d.style.fontSize) / 100;
+    const first = sp[0], last = sp[sp.length - 1];          // RTL: first is rightmost, last is leftmost
+    const mf = measureCtx.measureText(first.textContent), ml = measureCtx.measureText(last.textContent);
+    const r = first.getBoundingClientRect().right + Math.max(0, mf.actualBoundingBoxRight - mf.width) * size;
+    const l = last.getBoundingClientRect().left - Math.max(0, ml.actualBoundingBoxLeft) * size;
+    if (r <= maxX && l >= minX) return;
+    let dx = 0, k = 1;
+    if (r - l > maxX - minX) { k = (maxX - minX) / (r - l); dx = maxX - r; d.style.transformOrigin = `${r - d.getBoundingClientRect().left}px center`; }
+    else dx = r > maxX ? maxX - r : minX - l;
+    d.style.transform = `translateX(${dx}px)` + (k < 1 ? ` scaleX(${k})` : '') + (d.style.transform ? ` ${d.style.transform}` : '');
+  });
 }
 
 function unrender(el) { el.innerHTML = ''; el.dataset.state = ''; }

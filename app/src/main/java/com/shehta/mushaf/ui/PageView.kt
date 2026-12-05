@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -143,7 +144,7 @@ fun layoutPage(page: Page, font: Typeface, w: Float, h: Float, mode: ViewMode, l
                 }
             }
         }
-        return Laid(glyphs, frames, size, h, lineH, paged = true)
+        return Laid(fitInk(glyphs, paint, padX * 0.35f, w - padX * 0.35f), frames, size, h, lineH, paged = true)
     }
 
     // ---------------- LARGE (re-flow) mode
@@ -289,7 +290,7 @@ fun PageCanvas(
             drawPage(laid, font, page.number, colors, colorGharib, showPageNumber, bookmarked, decor, wordIndex, ribbonW)
         }
         if (mode == ViewMode.PAGE) {
-            Canvas(Modifier.fillMaxSize().then(gestures), onDraw = draw)
+            Canvas(Modifier.fillMaxSize().clipToBounds().then(gestures), onDraw = draw)   // nothing drawn on the next page
         } else {
             val scroll = rememberScrollState()
             Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
@@ -400,6 +401,35 @@ private fun DrawScope.drawPage(
             lineTo(x + ribbonW / 2, hgt - ribbonW * 0.5f); lineTo(x, hgt); close()
         }
         canvas.drawPath(path, p)
+    }
+}
+
+/**
+ * Keeps every line's ink inside the page. Line widths come from the glyphs' advances, but some letters reach past them
+ * (the «و» of «وَقَالُواْ» that opens page 146 hangs about a third of a letter outside), which drew it on the neighbouring
+ * page. A line whose ink leaves [minX, maxX] is moved back in, and narrowed slightly if it is wider than the space.
+ */
+private fun fitInk(glyphs: List<Placed>, paint: Paint, minX: Float, maxX: Float): List<Placed> {
+    val r = android.graphics.Rect()
+    return glyphs.groupBy { it.top }.values.flatMap { line ->
+        var inkL = Float.MAX_VALUE; var inkR = -Float.MAX_VALUE
+        for (g in line) {
+            paint.getTextBounds(g.tok.glyph, 0, g.tok.glyph.length, r)
+            if (r.isEmpty) continue
+            inkL = min(inkL, g.drawX + r.left * g.sx); inkR = max(inkR, g.drawX + r.right * g.sx)
+        }
+        if (inkL == Float.MAX_VALUE || (inkL >= minX && inkR <= maxX)) return@flatMap line
+        val f = if (inkR - inkL > maxX - minX) (maxX - minX) / (inkR - inkL) else 1f
+        val shift = when {
+            f < 1f -> minX - inkL * f
+            inkR > maxX -> maxX - inkR
+            else -> minX - inkL
+        }
+        line.map { g ->
+            val nx = if (f < 1f) g.drawX * f + shift else g.drawX + shift
+            val nl = if (f < 1f) g.left * f + shift else g.left + shift
+            Placed(g.tok, nl, g.width * f, g.baseline, g.top, g.bottom, drawX = nx, sx = g.sx * f)
+        }
     }
 }
 

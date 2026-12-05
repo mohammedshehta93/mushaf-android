@@ -69,6 +69,10 @@ fun HadithBody(c: MushafColors, h: DailyHadith, fontSize: Int = 17, startOpen: B
     if (h.title.isNotEmpty()) Text(h.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = c.gharib)
     Text(h.text, fontSize = fontSize.sp, lineHeight = (fontSize * 1.7).sp, textAlign = TextAlign.Justify, modifier = Modifier.padding(vertical = 6.dp))
     Text(h.source, fontSize = 12.sp, color = c.muted)
+    if (h.explanation.isEmpty() && h.words.isNotEmpty()) {          // word meanings without an explanation (the Forty)
+        Text("معاني الكلمات", fontWeight = FontWeight.Bold, color = c.gharib, modifier = Modifier.padding(top = 8.dp))
+        h.words.forEach { (w, m) -> Text("«$w»: $m", fontSize = 15.sp, lineHeight = 26.sp, modifier = Modifier.padding(top = 2.dp)) }
+    }
     if (h.explanation.isNotEmpty()) {
         TextButton(onClick = { open = !open }) { Text(if (open) "إخفاء الشرح ▲" else "الشرح ▼") }
         AnimatedVisibility(open) {
@@ -183,7 +187,7 @@ fun HadithLibraryScreen(c: MushafColors, onBack: () -> Unit) {
     val (src, groups) = MuslimData.library
     var group by rememberSaveable { mutableStateOf(-1) }        // -1 = the list of collections
     var q by rememberSaveable { mutableStateOf("") }
-    if (all.isEmpty() || groups.isEmpty()) {
+    if (groups.isEmpty()) {
         ScreenScaffold("الأحاديث المشروحة", c, onBack) {
             Centered { Text("الأحاديث المشروحة غير متوفرة في هذه النسخة.", color = c.muted, modifier = Modifier.padding(24.dp)) }
         }
@@ -198,7 +202,7 @@ fun HadithLibraryScreen(c: MushafColors, onBack: () -> Unit) {
                     Card2(c, Modifier.clickable { group = i; q = "" }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(x.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.gharib, modifier = Modifier.weight(1f))
-                            Text("${x.items.size.ar()} حديثًا ›", fontSize = 13.sp, color = c.muted)
+                            Text("${x.size.ar()} حديثًا ›", fontSize = 13.sp, color = c.muted)
                         }
                         if (x.desc.isNotEmpty()) Text(x.desc, fontSize = 14.sp, color = c.muted)
                     }
@@ -209,22 +213,25 @@ fun HadithLibraryScreen(c: MushafColors, onBack: () -> Unit) {
         return
     }
     BackHandler { group = -1 }
-    val norm = remember(g) { g.items.map { ArabicText.normalize(all[it].title + " " + all[it].text) } }
+    // the hadiths of this group: its own (the Forty) or positions in the explained hadiths
+    val list = remember(g) { if (g.own.isNotEmpty()) g.own else g.items.map { all[it] } }
+    val norm = remember(g) { list.map { ArabicText.normalize(it.title + " " + it.text) } }
     val shown = remember(q, g) {
         val nq = ArabicText.normalize(q)
-        if (nq.length < 2) g.items.indices.toList() else g.items.indices.filter { norm[it].contains(nq) }
+        if (nq.length < 2) list.indices.toList() else list.indices.filter { norm[it].contains(nq) }
     }
-    ScreenScaffold(g.title, c, onBack = { group = -1 }, subtitle = "${g.items.size.ar()} حديثًا مع الشرح") {
+    ScreenScaffold(g.title, c, onBack = { group = -1 }, subtitle = "${g.size.ar()} حديثًا") {
         LazyColumn(state = keptListState("hadiths:$group"), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text("ابحث بكلمة من الحديث") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
+                if (g.src.isNotEmpty()) Text("المصدر: ${g.src}", fontSize = 12.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp))
             }
             items(shown.take(400)) { k ->
-                val h = all[g.items[k]]
+                val h = list[k]
                 Card2(c) {
-                    g.nums.getOrNull(k)?.let { Text("الحديث ${it.ar()}", fontSize = 12.sp, color = c.muted) }
-                    HadithBody(c, h, 16)
+                    if (g.own.isEmpty()) g.nums.getOrNull(k)?.let { Text("الحديث ${it.ar()}", fontSize = 12.sp, color = c.muted) }
+                    HadithBody(c, h, 16, startOpen = false)
                 }
             }
         }

@@ -86,7 +86,11 @@ object MuslimData {
         } catch (e: Exception) { emptyList() }.also { explained = it }
     }
 
-    class HadithGroup(val title: String, val desc: String, val items: List<Int>, val nums: List<Int> = emptyList())
+    class HadithGroup(val title: String, val desc: String, val items: List<Int>, val nums: List<Int> = emptyList(),
+                      /** a group with its own hadiths (the Forty of an-Nawawi) instead of positions in hadith_sharh.json */
+                      val own: List<DailyHadith> = emptyList(), val src: String = "") {
+        val size get() = if (own.isNotEmpty()) own.size else items.size
+    }
 
     /** «الأحاديث المشروحة» arranged: the Forty, agreed upon, al-Bukhari, Muslim, others (muslim/hadith_library.json). */
     val library: Pair<String, List<HadithGroup>> by lazy {
@@ -94,10 +98,11 @@ object MuslimData {
             val o = org.json.JSONObject(Quran.asset("muslim/hadith_library.json"))
             val g = o.optJSONArray("groups") ?: JSONArray()
             o.optString("src") to List(g.length()) { i ->
-                val x = g.getJSONObject(i); val it = x.getJSONArray("items")
-                val n = x.optJSONArray("nums")
+                val x = g.getJSONObject(i); val it = x.optJSONArray("items") ?: JSONArray()
+                val n = x.optJSONArray("nums"); val own = x.optJSONArray("own")
                 HadithGroup(x.getString("title"), x.optString("desc"), List(it.length()) { k -> it.getInt(k) },
-                    if (n == null) emptyList() else List(n.length()) { k -> n.getInt(k) })
+                    if (n == null) emptyList() else List(n.length()) { k -> n.getInt(k) },
+                    if (own == null) emptyList() else List(own.length()) { k -> parseHadith(own.getJSONObject(k)) }, x.optString("src"))
             }
         } catch (e: Exception) { "" to emptyList() }
     }

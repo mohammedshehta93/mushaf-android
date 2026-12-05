@@ -182,23 +182,91 @@ def finish_fiqh(D, OUT, sharh_items=None):
     print(f"bulugh (fiqh): kept {kept} sahih/hasan, dropped {dropped} weak or ungraded · with explanation {explained}")
 
 
+# Nawawi's own attribution after each hadith, as in the book (the dataset's lines lost their names and brackets)
+NAWAWI_ATTR = {
+    1: "رَوَاهُ إمَامَا الْمُحَدِّثِينَ: أَبُو عَبْدِ اللَّهِ مُحَمَّدُ بْنُ إسْمَاعِيلَ بْنِ إبْرَاهِيمَ بْنِ الْمُغِيرَةِ بْنِ بَرْدِزْبَهْ الْبُخَارِيُّ، وَأَبُو الْحُسَيْنِ مُسْلِمُ بْنُ الْحَجَّاجِ بْنِ مُسْلِمٍ الْقُشَيْرِيُّ النَّيْسَابُورِيُّ، فِي صَحِيحَيْهِمَا اللَّذَيْنِ هُمَا أَصَحُّ الْكُتُبِ الْمُصَنَّفَةِ.",
+    2: "رَوَاهُ مُسْلِمٌ.", 3: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.", 4: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.",
+    5: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ. وَفِي رِوَايَةٍ لِمُسْلِمٍ: \"مَنْ عَمِلَ عَمَلًا لَيْسَ عَلَيْهِ أَمْرُنَا فَهُوَ رَدٌّ\".",
+    6: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.", 7: "رَوَاهُ مُسْلِمٌ.", 8: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.", 9: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.",
+    10: "رَوَاهُ مُسْلِمٌ.", 11: "رَوَاهُ التِّرْمِذِيُّ وَالنَّسَائِيُّ، وَقَالَ التِّرْمِذِيُّ: حَدِيثٌ حَسَنٌ صَحِيحٌ.",
+    12: "حَدِيثٌ حَسَنٌ، رَوَاهُ التِّرْمِذِيُّ وَغَيْرُهُ هَكَذَا.", 13: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.", 14: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.",
+    15: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.", 16: "رَوَاهُ الْبُخَارِيُّ.", 17: "رَوَاهُ مُسْلِمٌ.",
+    18: "رَوَاهُ التِّرْمِذِيُّ وَقَالَ: حَدِيثٌ حَسَنٌ، وَفِي بَعْضِ النُّسَخِ: حَسَنٌ صَحِيحٌ.",
+    19: "رَوَاهُ التِّرْمِذِيُّ وَقَالَ: حَدِيثٌ حَسَنٌ صَحِيحٌ.", 20: "رَوَاهُ الْبُخَارِيُّ.", 21: "رَوَاهُ مُسْلِمٌ.",
+    22: "رَوَاهُ مُسْلِمٌ. وَمَعْنَى \"أَحْلَلْتُ الْحَلَالَ\": فَعَلْتُهُ مُعْتَقِدًا حِلَّهُ.", 23: "رَوَاهُ مُسْلِمٌ.", 24: "رَوَاهُ مُسْلِمٌ.",
+    25: "رَوَاهُ مُسْلِمٌ.", 26: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ.",
+    27: "حَدِيثٌ حَسَنٌ، رَوَيْنَاهُ فِي مُسْنَدَيِ الْإِمَامَيْنِ: أَحْمَدَ بْنِ حَنْبَلٍ، وَالدَّارِمِيِّ، بِإِسْنَادٍ حَسَنٍ.",
+    28: "رَوَاهُ أَبُو دَاوُدَ وَالتِّرْمِذِيُّ وَقَالَ: حَدِيثٌ حَسَنٌ صَحِيحٌ.", 29: "رَوَاهُ التِّرْمِذِيُّ وَقَالَ: حَدِيثٌ حَسَنٌ صَحِيحٌ.",
+    30: "حَدِيثٌ حَسَنٌ، رَوَاهُ الدَّارَقُطْنِيُّ وَغَيْرُهُ.", 31: "حَدِيثٌ حَسَنٌ، رَوَاهُ ابْنُ مَاجَهْ وَغَيْرُهُ بِأَسَانِيدَ حَسَنَةٍ.",
+    32: "حَدِيثٌ حَسَنٌ، رَوَاهُ ابْنُ مَاجَهْ وَالدَّارَقُطْنِيُّ وَغَيْرُهُمَا مُسْنَدًا، وَرَوَاهُ مَالِكٌ فِي الْمُوَطَّإِ مُرْسَلًا عَنْ عَمْرِو بْنِ يَحْيَى عَنْ أَبِيهِ عَنِ النَّبِيِّ ﷺ، فَأَسْقَطَ أَبَا سَعِيدٍ، وَلَهُ طُرُقٌ يُقَوِّي بَعْضُهَا بَعْضًا.",
+    33: "حَدِيثٌ حَسَنٌ، رَوَاهُ الْبَيْهَقِيُّ وَغَيْرُهُ هَكَذَا، وَبَعْضُهُ فِي الصَّحِيحَيْنِ.", 34: "رَوَاهُ مُسْلِمٌ.", 35: "رَوَاهُ مُسْلِمٌ.",
+    36: "رَوَاهُ مُسْلِمٌ بِهَذَا اللَّفْظِ.", 37: "رَوَاهُ الْبُخَارِيُّ وَمُسْلِمٌ فِي صَحِيحَيْهِمَا بِهَذِهِ الْحُرُوفِ.", 38: "رَوَاهُ الْبُخَارِيُّ.",
+    39: "حَدِيثٌ حَسَنٌ، رَوَاهُ ابْنُ مَاجَهْ وَالْبَيْهَقِيُّ وَغَيْرُهُمَا.", 40: "رَوَاهُ الْبُخَارِيُّ.",
+    41: "حَدِيثٌ حَسَنٌ صَحِيحٌ، رَوَيْنَاهُ فِي كِتَابِ الْحُجَّةِ بِإِسْنَادٍ صَحِيحٍ.", 42: "رَوَاهُ التِّرْمِذِيُّ وَقَالَ: حَدِيثٌ حَسَنٌ صَحِيحٌ.",
+}
+
+
+def nawawi_forty(D, sharh_items=None):
+    """The Forty of an-Nawawi (42 hadiths) in his order: the text, his attribution as in the book, the title and word
+    meanings from «كتاب الأربعين النووية» (Dar as-Salam, ed. Ahmad al-Bakri), where it is in the six books with the
+    graders' rulings, and the HadeethEnc explanation when the same hadith is there."""
+    import hadith_books, hadith_sharh
+    nw = json.load(open(fetch(NAWAWI, f"{D}/nawawi40.json"), encoding="utf-8"))
+    book = json.load(open(f"{HERE}/content/nawawi_book.json", encoding="utf-8"))
+    idx = hadith_sharh.Index(sharh_items or [])
+    out = []
+    for h in sorted(nw["hadiths"], key=lambda x: x["idInBook"]):
+        n = h["idInBook"]
+        t = re.sub("[\u202a-\u202e]", "", h["arabic"]).strip()
+        if n == 16:
+            t = t.replace("قَالَ: لَا تَغْضَبْ، فَرَدَّدَ", "قَالَ: \"لَا تَغْضَبْ\"، فَرَدَّدَ").replace("قَالَ: لَا تَغْضَبْ\" .", "قَالَ: \"لَا تَغْضَبْ\".")
+        if n == 5:
+            body = t[:t.index("فَهُوَ رَدٌّ") + len("فَهُوَ رَدٌّ")] + "\"."
+        elif n == 19:
+            k = t.index("رَوَاهُ التِّرْمِذِيُّ")
+            body = t[:k].rstrip(" .") + "."
+            rest = t[t.index("وَفِي رِوَايَةِ غَيْرِ التِّرْمِذِيِّ"):]
+        else:
+            # the hadith ends at its last quote mark before the dataset's attribution line (which may hold quotes too)
+            m = re.search(r"\n\s*(?:رَوَاهُ|حَدِيثٌ|حديث|،\s*،|بهذا)", t)
+            t2 = t[:m.start()] if m else t
+            body = t2[:t2.rindex("\"") + 1].rstrip() + "."
+        body = re.sub(r"\s*\.\s*\.$", ".", re.sub(r"\"\s*\.$", "\".", body)).replace(".\".", "\".")
+        text = body + "\n" + NAWAWI_ATTR[n] + ("\n" + rest if n == 19 else "")
+        meta = book["items"][str(n)]
+        src = f"الأربعون النووية — الحديث {n}"
+        # where it is in the Sunan, with the graders' rulings (for those an-Nawawi did not attribute to the two Sahihs)
+        if "الْبُخَارِيُّ" not in NAWAWI_ATTR[n] and "مُسْلِمٌ" not in NAWAWI_ATTR[n]:
+            g = hadith_books.grade_of(D, body)
+            if g and g[0] not in ("bukhari", "muslim") and g[3]:
+                src += f" · ومن مواضعه: {hadith_books.NAMES[g[0]]} ({g[1]}) — {g[3]}"
+        item = {"title": f"{n}. {meta['title']}", "t": text, "s": src, "w": meta["w"]}
+        sh = idx.find(body)
+        if sh:
+            item.update({"x": sh["x"], "hl": sh["h"]})
+            if sh["w"]: item["w"] = sh["w"]
+        out.append(item)
+    if len(out) != 42: raise SystemExit(f"ERROR: the Forty of an-Nawawi: {len(out)} hadiths")
+    return out, book["src"]
+
+
 def build_hadith_library(D, OUT, sharh_items=None):
-    """«الأحاديث المشروحة», arranged: the Forty of an-Nawawi (in their order), then what al-Bukhari and Muslim both
-    narrate, then al-Bukhari, then Muslim, then other sahih/hasan hadiths. Every hadith with its explanation from
-    HadeethEnc (sahih/hasan only). Items are positions in muslim/hadith_sharh.json, so nothing is stored twice."""
-    import hadith_sharh
+    """«الأحاديث المشروحة», arranged: the Forty of an-Nawawi (all 42, in order), then what al-Bukhari and Muslim both
+    narrate, then al-Bukhari, then Muslim, then other sahih/hasan hadiths — each with its explanation from HadeethEnc
+    (sahih/hasan only). Those groups are positions in muslim/hadith_sharh.json; the Forty carry their own items."""
     items = sharh_items or []
     path = f"{OUT}/muslim/hadith_library.json"
-    if len(items) < 100:
-        json.dump({"groups": []}, open(path, "w", encoding="utf-8"))
-        print("hadith library: no explanations available in this build"); return
-    pos = {id(h): i for i, h in enumerate(items)}
+    forty, fsrc = nawawi_forty(D, items)
+    groups = [{"title": "الأربعون النووية", "desc": "الأحاديث الاثنان والأربعون التي جمعها الإمام النووي، بعناوينها ومعاني غريبها", "own": forty,
+               "src": fsrc + " — والشرح من «موسوعة الأحاديث النبوية» حيث وُجد"}]
+    import hadith_sharh
     idx = hadith_sharh.Index(items)
+    used = set()
+    pos = {id(h): i for i, h in enumerate(items)}
     nw = json.load(open(fetch(NAWAWI, f"{D}/nawawi40.json"), encoding="utf-8"))
-    forty, nums, used = [], [], set()
-    for h in sorted(nw["hadiths"], key=lambda x: x["idInBook"]):
+    for h in nw["hadiths"]:                      # the Forty are not repeated in the other groups
         it = idx.find(h["arabic"])
-        if it and pos[id(it)] not in used: forty.append(pos[id(it)]); nums.append(h["idInBook"]); used.add(pos[id(it)])
+        if it: used.add(pos[id(it)])
     plain = lambda t: re.sub("[\u064b-\u0652]", "", t or "")
     agreed, bukhari, muslim, other = [], [], [], []
     for i, h in enumerate(items):
@@ -209,17 +277,16 @@ def build_hadith_library(D, OUT, sharh_items=None):
         elif re.search(r"رواه البخاري|أخرجه البخاري", src): bukhari.append(i)
         elif re.search(r"رواه مسلم|أخرجه مسلم", src): muslim.append(i)
         else: other.append(i)
-    groups = [
-        {"title": "الأربعون النووية", "desc": "الأحاديث الأربعون التي جمعها الإمام النووي، كل حديث بشرحه", "items": forty, "nums": nums},
+    groups += [g for g in [
         {"title": "متفق عليه", "desc": "ما رواه البخاري ومسلم كلاهما", "items": agreed},
         {"title": "من صحيح البخاري", "desc": "", "items": bukhari},
         {"title": "من صحيح مسلم", "desc": "", "items": muslim},
         {"title": "أحاديث صحيحة وحسنة أخرى", "desc": "من السنن والمسانيد، بحكم أهل العلم عليها", "items": other},
-    ]
-    groups = [g for g in groups if g["items"]]
+    ] if g["items"]]
     json.dump({"src": "«موسوعة الأحاديث النبوية» hadeethenc.com — بإشراف متخصصين", "groups": groups},
               open(path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print("hadith library:", " · ".join(f"{g['title']} {len(g['items'])}" for g in groups))
+    print("hadith library:", " · ".join(f"{g['title']} {len(g.get('own') or g['items'])}" for g in groups),
+          "· the Forty with explanation:", sum(1 for x in forty if x.get("x")))
 
 
 # ------------------------------------------------------------------ recitation word timings (optional)

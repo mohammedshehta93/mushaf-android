@@ -1,5 +1,8 @@
 // Prayer times (PrayTimes algorithm) and Qibla — a direct port of data/PrayerTimes.kt in the Android app.
+// Bahrain: matched to the official timetable (29 Nov – 5 Dec 2026, every prayer to the minute): 18°/18° + fixed corrections (minutes).
+const BAHRAIN = { id: 'bahrain', name: 'مملكة البحرين (التقويم الرسمي)', fajr: 18, isha: 18, off: [-61, -51, 71, 11, 40, -43].map((s) => s / 60) };
 export const METHODS = [
+  BAHRAIN,
   { id: 'umm_alqura', name: 'أم القرى (مكة المكرمة)', fajr: 18.5, isha: 0, ishaMin: 90, ishaRamadan: 120 },
   { id: 'gulf', name: 'منطقة الخليج', fajr: 19.5, isha: 0, ishaMin: 90 },
   { id: 'egypt', name: 'الهيئة المصرية العامة للمساحة', fajr: 19.5, isha: 17.5 },
@@ -12,7 +15,13 @@ export const METHODS = [
   { id: 'turkey', name: 'تركيا (ديانت)', fajr: 18, isha: 17 },
 ];
 export const NAMES = ['الفجر', 'الشروق', 'الظهر', 'العصر', 'المغرب', 'العشاء'];
-export const method = (id) => METHODS.find((m) => m.id === id) || METHODS[0];
+export const AUTO = 'auto';
+export const method = (id) => METHODS.find((m) => m.id === id) || METHODS.find((m) => m.id === 'umm_alqura');
+const inBahrain = (lat, lng) => lat >= 25.5 && lat <= 26.45 && lng >= 50.3 && lng <= 50.85;
+const inEgypt = (lat, lng) => lat >= 22 && lat <= 31.7 && lng >= 24.7 && lng <= 35 && !(lat > 31.2 && lng > 34.22);
+/** «تلقائي حسب البلد»: the country's own method where we have one, else Umm al-Qura. */
+export const autoMethod = (lat, lng) => (inBahrain(lat, lng) ? BAHRAIN : method(inEgypt(lat, lng) ? 'egypt' : 'umm_alqura'));
+export const resolve = (id, lat, lng) => (id === AUTO ? autoMethod(lat, lng) : method(id));
 
 const rad = (d) => (d * Math.PI) / 180, deg = (r) => (r * 180) / Math.PI;
 const dsin = (d) => Math.sin(rad(d)), dcos = (d) => Math.cos(rad(d)), dtan = (d) => Math.tan(rad(d));
@@ -60,7 +69,8 @@ export function compute(date, lat, lng, tz, m, asrFactor = 1, ramadan = false) {
   const night = 24 - (maghrib - sunrise);
   if (isNaN(fajr) || sunrise - fajr > night / 2) fajr = sunrise - night / 2;
   if (isNaN(isha) || isha - maghrib > night / 2) isha = maghrib + night / 2;
-  return [fajr, sunrise, dhuhr, asr, maghrib, isha];
+  const o = (m.off || [0, 0, 0, 0, 0, 0]).map((x) => x / 60);
+  return [fajr + o[0], sunrise + o[1], dhuhr + o[2], asr + o[3], maghrib + o[4], isha + o[5]];
 }
 
 export function qibla(lat, lng) {

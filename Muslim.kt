@@ -86,6 +86,27 @@ object MuslimData {
         } catch (e: Exception) { emptyList() }.also { explained = it }
     }
 
+    class HadithGroup(val title: String, val desc: String, val items: List<Int>, val nums: List<Int> = emptyList(),
+                      /** a group with its own hadiths (the Forty of an-Nawawi) instead of positions in hadith_sharh.json */
+                      val own: List<DailyHadith> = emptyList(), val src: String = "") {
+        val size get() = if (own.isNotEmpty()) own.size else items.size
+    }
+
+    /** «الأحاديث المشروحة» arranged: the Forty, agreed upon, al-Bukhari, Muslim, others (muslim/hadith_library.json). */
+    val library: Pair<String, List<HadithGroup>> by lazy {
+        try {
+            val o = org.json.JSONObject(Quran.asset("muslim/hadith_library.json"))
+            val g = o.optJSONArray("groups") ?: JSONArray()
+            o.optString("src") to List(g.length()) { i ->
+                val x = g.getJSONObject(i); val it = x.optJSONArray("items") ?: JSONArray()
+                val n = x.optJSONArray("nums"); val own = x.optJSONArray("own")
+                HadithGroup(x.getString("title"), x.optString("desc"), List(it.length()) { k -> it.getInt(k) },
+                    if (n == null) emptyList() else List(n.length()) { k -> n.getInt(k) },
+                    if (own == null) emptyList() else List(own.length()) { k -> parseHadith(own.getJSONObject(k)) }, x.optString("src"))
+            }
+        } catch (e: Exception) { "" to emptyList() }
+    }
+
     fun names(): List<GoodName> = names ?: synchronized(this) {
         names ?: JSONArray(Quran.asset("muslim/names.json")).let { arr ->
             List(arr.length()) { i ->
@@ -152,7 +173,7 @@ class MuslimPrefs(context: Context) {
     var cityName by mutableStateOf(sp.getString("p_city", "") ?: ""); private set
     var lat by mutableStateOf(sp.getFloat("p_lat", 0f).toDouble()); private set
     var lng by mutableStateOf(sp.getFloat("p_lng", 0f).toDouble()); private set
-    var method by mutableStateOf(sp.getString("p_method", "umm_alqura") ?: "umm_alqura"); private set
+    var method by mutableStateOf(sp.getString("p_method", Methods.AUTO) ?: Methods.AUTO); private set
     var hanafiAsr by mutableStateOf(sp.getBoolean("p_hanafi", false)); private set
     var adjustments by mutableStateOf(IntArray(6) { sp.getInt("p_adj$it", 0) }); private set
     var hijriAdjust by mutableStateOf(sp.getInt("hijriAdj", 0)); private set
@@ -194,7 +215,7 @@ class MuslimPrefs(context: Context) {
         val tz = TimeZone.getDefault().getOffset(date.time) / 3_600_000.0
         val ramadan = Hijri.of(date, hijriAdjust).month == 9
         val t = PrayerCalc.compute(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH), lat, lng, tz,
-            Methods.byId(method), if (hanafiAsr) 2 else 1, ramadan)
+            Methods.resolve(method, lat, lng), if (hanafiAsr) 2 else 1, ramadan)
         val a = adjustments
         return DayTimes(t.fajr + a[0] / 60.0, t.sunrise + a[1] / 60.0, t.dhuhr + a[2] / 60.0, t.asr + a[3] / 60.0, t.maghrib + a[4] / 60.0, t.isha + a[5] / 60.0)
     }
@@ -231,9 +252,14 @@ class MuslimPrefs(context: Context) {
     }
 
     // azkar progress of today: "category#index" -> remaining count
-    private var azkarDay = sp.getString("azkarDay", "") ?: ""
+    // both are observed state: the screen must redraw when either changes (a plain day field was not observed, so on
+    // the first tap of a new day the counter did not move)
+    private var azkarDay by mutableStateOf(sp.getString("azkarDay", "") ?: "")
     var azkarDone by mutableStateOf(if (azkarDay == today()) readMap("azkarDone") else emptyMap()); private set
-    fun azkarCount(cat: String, i: Int, total: Int): Int = if (azkarDay == today()) azkarDone["$cat#$i"] ?: 0 else 0
+    fun azkarCount(cat: String, i: Int, total: Int): Int {
+        val done = azkarDone["$cat#$i"] ?: 0           // read first, so the screen always follows this state
+        return if (azkarDay == today()) done else 0
+    }
     fun azkarTap(cat: String, i: Int) {
         if (azkarDay != today()) azkarDone = emptyMap()          // a new day: everything starts again
         val k = "$cat#$i"

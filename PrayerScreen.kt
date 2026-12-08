@@ -282,6 +282,7 @@ private fun PrayerSettings(mp: MuslimPrefs, c: MushafColors, context: Context) {
         AdhanSounds(mp, c, context) { soundPicker.launch(arrayOf("audio/*")) }
         SwitchRow("تذكير بأذكار الصباح والمساء", mp.azkarReminders) { mp.updateAzkarReminders(it); reschedule() }
         SwitchRow("تذكير الجمعة (سورة الكهف)", mp.fridayOn) { mp.updateFriday(it, mp.fridayMinutes); reschedule() }
+        SwitchRow("تذكير العشر من ذي الحجة ويوم عرفة", mp.ashrOn) { mp.updateAshr(it); reschedule() }
         if (mp.fridayOn) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             listOf(7, 8, 9, 10, 11).forEach { h ->
                 FilterChip(selected = mp.fridayMinutes == h * 60, onClick = { mp.updateFriday(true, h * 60); reschedule() }, label = { Text("${h.ar()} صباحًا") })

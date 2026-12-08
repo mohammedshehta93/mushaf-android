@@ -197,6 +197,9 @@ class MuslimPrefs(context: Context) {
     var fridayOn by mutableStateOf(sp.getBoolean("fridayOn", true)); private set
     var fridayMinutes by mutableStateOf(sp.getInt("fridayAt", 9 * 60)); private set
     var azkarReminders by mutableStateOf(sp.getBoolean("azkarRem", true)); private set
+    /** Reminders of the first ten days of Dhu al-Hijjah (on the 1st) and of the day of Arafah (on the 8th). */
+    var ashrOn by mutableStateOf(sp.getBoolean("ashrOn", true)); private set
+    fun updateAshr(v: Boolean) { ashrOn = v; sp.edit().putBoolean("ashrOn", v).apply() }
     fun updateAdhan(i: Int, on: Boolean) {
         adhanOn = adhanOn.copyOf().also { it[i] = on }
         sp.edit().putBoolean("adhan$i", on).apply()

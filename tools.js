@@ -65,7 +65,7 @@ export function prayerChip() { const n = nextPrayer(); return n ? ` · ${NAMES[n
 const HOME_SECTIONS = [
   ['القرآن الكريم', [['index', '☰', 'فهرس المصحف'], ['virtues', '💚', 'فضل القرآن'], ['surahinfo', '📖', 'مقاصد السور وأسباب النزول'], ['search', '🔍', 'البحث في القرآن'], ['tajweed', '🗣', 'تعلّم التجويد'], ['notebook', '📝', 'دفتر التدبّر'], ['marks', '🔖', 'العلامات']]],
   ['الصلاة والعبادات اليومية', [['prayer', '🕰', 'مواقيت الصلاة'], ['qibla', '🧭', 'القبلة'], ['azkar', '📿', 'الأذكار'], ['tasbih', '👆', 'السبحة'],
-    ['hijri', '🗓', 'التقويم الهجري'], ['ramadan', '🌙', 'رمضان'], ['zakat', '🧮', 'الزكاة']]],
+    ['hijri', '🗓', 'التقويم الهجري'], ['ramadan', '🌙', 'رمضان'], ['zakat', '🧮', 'الزكاة'], ['hajj', '🕋', 'دليل الحج والعمرة']]],
   ['طلب العلم', [['sheikhs', '🎓', 'الشيوخ والدروس'], ['poems', '📜', 'المتون والمنظومات'], ['hadiths', '❝', 'الأحاديث المشروحة'], ['hadithcheck', '✔', 'تحقّق من حديث'], ['names', '✨', 'أسماء الله الحسنى']]],
   ['English', [['english', '🌍', 'English corner']]],
   ['استمع', [['radio', '📻', 'إذاعات القرآن']]],
@@ -114,7 +114,7 @@ export function openHome() {
         const g = e.target.closest('[data-go]'); if (!g) return;
         ({
           prayer: () => openPrayer(), qibla: openQibla, azkar: () => openAzkar(), tasbih: openTasbih, hijri: openHijri,
-          ramadan: openRamadan, names: openNames, zakat: openZakat, radio: () => openRadio(0), nasheed: () => openRadio(1),
+          ramadan: openRamadan, names: openNames, zakat: openZakat, hajj: () => import('./hajj.js').then((m) => m.openHajj()), radio: () => openRadio(0), nasheed: () => openRadio(1),
           sheikhs: openSheikhs, poems: openPoems, tajweed: openTajweed, virtues: openVirtues, hadiths: openHadithLibrary, hadithcheck: openHadithCheck, surahinfo: () => openSurahInfo(), notebook: openNotebook, mushaf: () => app.goTo(app.current()), english: openEnglish, settings: app.openSettings, tafsir: () => app.openTafsir?.(), index: () => app.openIndex(), search: app.openSearch,
           marks: () => app.openIndex('marks'), share: app.shareApp,
         })[g.dataset.go]?.();

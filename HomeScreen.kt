@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Topic
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.AutoStories
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Event
@@ -78,7 +80,7 @@ import java.util.Locale
 
 /** The Muslim's daily hub: next prayer, today's azkar, hadith of the day and every tool. */
 @Composable
-fun HomeScreen(mp: MuslimPrefs, c: MushafColors, onBack: () -> Unit, onPick: (String) -> Unit) {
+fun HomeScreen(mp: MuslimPrefs, c: MushafColors, lastPage: Int, onBack: (() -> Unit)?, onPick: (String) -> Unit) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
@@ -89,8 +91,24 @@ fun HomeScreen(mp: MuslimPrefs, c: MushafColors, onBack: () -> Unit, onPick: (St
     val cal = Calendar.getInstance().apply { timeInMillis = now }
     val hourNow = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0
 
-    ScreenScaffold("المسلم", c, onBack, subtitle = "$hijri · ${SimpleDateFormat("EEEE d MMMM yyyy", Locale("ar")).format(Date(now))}") {
-        LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ScreenScaffold("تِبيان", c, onBack, subtitle = "$hijri · ${SimpleDateFormat("EEEE d MMMM yyyy", Locale("ar")).format(Date(now))}") {
+        LazyColumn(state = keptListState("home"), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // ---- the Mushaf first: continue reading where the reader stopped
+            item {
+                Card2(c, Modifier.clickable { onPick("mushaf") }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp).background(c.gharib, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = c.paper)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text("المصحف", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Text("تابع القراءة: سورة ${com.shehta.mushaf.data.Quran.surahOfPage(lastPage).name} · صفحة ${lastPage.ar()}",
+                                fontSize = 14.sp, color = c.muted)
+                        }
+                        Text("اقرأ ›", color = c.gharib, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
             // ---- prayer card
             item {
                 Card2(c, Modifier.clickable { onPick("prayer") }) {
@@ -133,44 +151,7 @@ fun HomeScreen(mp: MuslimPrefs, c: MushafColors, onBack: () -> Unit, onPick: (St
                     }
                 }
             }
-            // ---- Friday & occasions
-            item {
-                val friday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
-                val soon = Hijri.OCCASIONS.firstOrNull { it.month == hijri.month && it.day in hijri.day..hijri.day + 2 }
-                if (friday) Card2(c, Modifier.clickable { onPick("kahf") }) {
-                    Text("يوم الجمعة", fontWeight = FontWeight.Bold)
-                    Text("اقرأ سورة الكهف وأكثِر من الصلاة على النبي ﷺ — اضغط لفتح السورة.", fontSize = 14.sp)
-                }
-                if (soon != null) Card2(c, Modifier.padding(top = if (friday) 8.dp else 0.dp).clickable { onPick("hijri") }) {
-                    Text(if (soon.day == hijri.day) "اليوم: ${soon.title}" else "قريبًا: ${soon.title}", fontWeight = FontWeight.Bold)
-                    if (soon.note.isNotEmpty()) Text(soon.note, fontSize = 14.sp, color = c.muted)
-                } else if (Hijri.isWhiteDay(hijri) || hijri.day == 12) Card2(c, Modifier.padding(top = if (friday) 8.dp else 0.dp)) {
-                    Text(if (hijri.day == 12) "غدًا أول الأيام البيض (١٣–١٥)" else "من الأيام البيض — يُستحب صيامها", fontWeight = FontWeight.SemiBold)
-                }
-            }
-            // ---- memorisation review due today
-            item {
-                val due = remember { com.shehta.mushaf.data.ReviewPlan(context).due() }
-                if (due.isNotEmpty()) Card2(c, Modifier.clickable { onPick("review") }) {
-                    Text("مراجعة الحفظ اليوم: ${due.size.ar()} صفحة", fontWeight = FontWeight.Bold, color = c.gharib)
-                    Text("سمّعها الآن — اضغط للبدء", fontSize = 13.sp, color = c.muted)
-                }
-            }
-            // ---- hadith of the day
-            item {
-                val h = MuslimData.hadithOfDay(hadithOffset)
-                Card2(c) {
-                    Text("حديث اليوم", fontWeight = FontWeight.Bold, color = c.gharib)
-                    HadithBody(c, h)
-                    Row {
-                        TextButton(onClick = { hadithOffset++ }) { Text("حديث آخر") }
-                        TextButton(onClick = {
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${h.text}\n— ${h.source}"), "مشاركة"))
-                        }) { Text("مشاركة") }
-                    }
-                }
-            }
-            // ---- every tool, grouped so nothing gets lost
+            // ---- every section right after the Mushaf, prayer and azkar (high on the page, not at the bottom)
             val sections: List<Pair<String, List<Triple<String, ImageVector, String>>>> = listOf(
                 "القرآن الكريم" to listOf(
                     Triple("virtues", Icons.Filled.Favorite, "فضل القرآن"),
@@ -193,11 +174,12 @@ fun HomeScreen(mp: MuslimPrefs, c: MushafColors, onBack: () -> Unit, onPick: (St
                     Triple("hijri", Icons.Filled.CalendarMonth, "التقويم الهجري"),
                     Triple("ramadan", Icons.Filled.NightsStay, "رمضان"),
                     Triple("zakat", Icons.Filled.Calculate, "الزكاة"),
+                    Triple("hajj", Icons.Filled.Flight, "دليل الحج\nوالعمرة"),
                 ),
                 "طلب العلم" to listOf(
                     Triple("sheikhs", Icons.Filled.School, "الشيوخ والدروس"),
                     Triple("poems", Icons.AutoMirrored.Filled.LibraryBooks, "المتون والمنظومات"),
-                    Triple("hadiths", Icons.Filled.FormatQuote, "أحاديث مشروحة"),
+                    Triple("hadiths", Icons.Filled.FormatQuote, "الأحاديث المشروحة"),
                     Triple("hadithcheck", Icons.Filled.VerifiedUser, "تحقّق من حديث"),
                     Triple("fiqh", Icons.Filled.Gavel, "تعلّم الفقه"),
                     Triple("names", Icons.Filled.Star, "أسماء الله الحسنى"),
@@ -205,7 +187,6 @@ fun HomeScreen(mp: MuslimPrefs, c: MushafColors, onBack: () -> Unit, onPick: (St
                 "استمع" to listOf(
                     Triple("radio", Icons.Filled.Radio, "إذاعات القرآن"),
                     Triple("podcast", Icons.Filled.Podcasts, "بودكاست"),
-                    Triple("nasheed", Icons.Filled.Headphones, "قصائد ومتون صوتية"),
                 ),
                 "English" to listOf(
                     Triple("english", Icons.Filled.Language, "English corner\nللمسلمين الأجانب"),
@@ -233,6 +214,43 @@ fun HomeScreen(mp: MuslimPrefs, c: MushafColors, onBack: () -> Unit, onPick: (St
                                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
+                    }
+                }
+            }
+            // ---- Friday & occasions
+            item {
+                val friday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+                val soon = Hijri.OCCASIONS.firstOrNull { it.month == hijri.month && it.day in hijri.day..hijri.day + 2 }
+                if (friday) Card2(c, Modifier.clickable { onPick("kahf") }) {
+                    Text("يوم الجمعة", fontWeight = FontWeight.Bold)
+                    Text("اقرأ سورة الكهف وأكثِر من الصلاة على النبي ﷺ — اضغط لفتح السورة.", fontSize = 14.sp)
+                }
+                if (soon != null) Card2(c, Modifier.padding(top = if (friday) 8.dp else 0.dp).clickable { onPick(if (soon.month == 12 && soon.day <= 10) "hajj" else "hijri") }) {
+                    Text(if (soon.day == hijri.day) "اليوم: ${soon.title}" else "قريبًا: ${soon.title}", fontWeight = FontWeight.Bold)
+                    if (soon.note.isNotEmpty()) Text(soon.note, fontSize = 14.sp, color = c.muted)
+                } else if (Hijri.isWhiteDay(hijri) || hijri.day == 12) Card2(c, Modifier.padding(top = if (friday) 8.dp else 0.dp)) {
+                    Text(if (hijri.day == 12) "غدًا أول الأيام البيض (١٣–١٥)" else "من الأيام البيض — يُستحب صيامها", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            // ---- memorisation review due today
+            item {
+                val due = remember { com.shehta.mushaf.data.ReviewPlan(context).due() }
+                if (due.isNotEmpty()) Card2(c, Modifier.clickable { onPick("review") }) {
+                    Text("مراجعة الحفظ اليوم: ${due.size.ar()} صفحة", fontWeight = FontWeight.Bold, color = c.gharib)
+                    Text("سمّعها الآن — اضغط للبدء", fontSize = 13.sp, color = c.muted)
+                }
+            }
+            // ---- hadith of the day
+            item {
+                val h = MuslimData.hadithOfDay(hadithOffset)
+                Card2(c) {
+                    Text("حديث اليوم", fontWeight = FontWeight.Bold, color = c.gharib)
+                    HadithBody(c, h)
+                    Row {
+                        TextButton(onClick = { hadithOffset++ }) { Text("حديث آخر") }
+                        TextButton(onClick = {
+                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${h.text}\n— ${h.source}"), "مشاركة"))
+                        }) { Text("مشاركة") }
                     }
                 }
             }

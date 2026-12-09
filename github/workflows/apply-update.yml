@@ -1,0 +1,63 @@
+name: Apply update zip
+
+# Upload ONE file named tibyan-update.zip to the root of the repository (Add file → Upload files).
+# This workflow puts every file of the zip in its folder (app/, tools/, web/, docs/), removes the zip,
+# commits, and then starts «Build & Release» and «Web (iPhone) version».
+on:
+  push:
+    branches: [main]
+    paths: ['tibyan-update.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the update into its folders
+        run: |
+          python3 - <<'PY'
+          import os, sys, zipfile
+          z = "tibyan-update.zip"
+          if not os.path.exists(z): sys.exit("no tibyan-update.zip in the repository root")
+          ok = ("app/", "tools/", "web/", "docs/")
+          with zipfile.ZipFile(z) as f:
+              names = [n for n in f.namelist() if not n.endswith("/")]
+              for n in names:
+                  if n == "_remove.txt": continue
+                  if n.startswith("/") or ".." in n.split("/") or not n.startswith(ok):
+                      sys.exit(f"refused: {n} (only app/, tools/, web/, docs/)")
+              for n in names:
+                  if n == "_remove.txt": continue
+                  os.makedirs(os.path.dirname(n), exist_ok=True)
+                  with f.open(n) as src, open(n, "wb") as dst: dst.write(src.read())
+                  print("updated", n)
+              # files that were uploaded by mistake to the root of the repository (root names only)
+              if "_remove.txt" in names:
+                  for line in f.read("_remove.txt").decode("utf-8").splitlines():
+                      p = line.strip()
+                      if not p or "/" in p.rstrip("/") or p.startswith("."): continue
+                      if p in ("README.md", "build.gradle.kts", "settings.gradle.kts", "gradle.properties", "app", "tools", "web", "docs", "signing"): continue
+                      if os.path.isdir(p):
+                          import shutil; shutil.rmtree(p); print("removed folder", p)
+                      elif os.path.exists(p):
+                          os.remove(p); print("removed", p)
+          os.remove(z)
+          PY
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply tibyan-update.zip" || echo "nothing to commit"
+          git push
+      - name: Start the builds
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run build.yml --ref main
+          gh workflow run web.yml --ref main

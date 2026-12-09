@@ -159,6 +159,7 @@ sealed class Overlay {
     object Intentions : Overlay()
     object Virtues : Overlay()
     object HadithLibrary : Overlay()
+    class Hajj(val start: String? = null) : Overlay()
     object HadithCheck : Overlay()
     class SurahInfo(val start: Int = 0, val back: Overlay = Home) : Overlay()
     object English : Overlay()
@@ -256,6 +257,7 @@ fun App(prefs: Prefs, mp: MuslimPrefs) {
             "azkar_morning" -> open(Overlay.Azkar(MuslimData.MORNING))
             "azkar_evening" -> open(Overlay.Azkar(MuslimData.EVENING))
             "notes" -> { IndexTabs.request = 4; open(Overlay.Index) }
+            "hajj:ashr" -> open(Overlay.Hajj("ashr"))
             else -> Regex("tadabbur:(\\d+):(\\d+)").matchEntire(Launch.screen)?.let { m ->
                 val sel = Selection(m.groupValues[1].toInt(), m.groupValues[2].toInt())
                 goTo(Quran.pageOf(sel.s, sel.a), sel); if (prefs.tadabburSheet) tadabburFor = sel
@@ -578,6 +580,7 @@ fun App(prefs: Prefs, mp: MuslimPrefs) {
                         "virtues" -> open(Overlay.Virtues)
                         "intentions" -> open(Overlay.Intentions)
                         "hadiths" -> open(Overlay.HadithLibrary)
+                        "hajj" -> open(Overlay.Hajj())
                         "hadithcheck" -> open(Overlay.HadithCheck)
                         "surahinfo" -> open(Overlay.SurahInfo())
                         "english" -> open(Overlay.English)
@@ -611,6 +614,7 @@ fun App(prefs: Prefs, mp: MuslimPrefs) {
             Overlay.Virtues -> VirtuesScreen(colors, onBack = { back() }, onGo = { s, a -> goTo(Quran.pageOf(s, a), Selection(s, a)) },
                 onIntentions = { open(Overlay.Intentions) })
             Overlay.HadithLibrary -> HadithLibraryScreen(colors, onBack = { back() })
+            is Overlay.Hajj -> HajjScreen(colors, o.start, onBack = { back() })
             Overlay.HadithCheck -> HadithCheckScreen(colors, onBack = { back() })
             is Overlay.SurahInfo -> SurahInfoScreen(colors, o.start, onBack = { back() }, onGo = { s, a -> goTo(Quran.pageOf(s, a), Selection(s, a)) })
             is Overlay.Recite -> ReciteScreen(colors, prefs, current, o.review, onBack = { back() })
@@ -673,6 +677,7 @@ private fun navKey(o: Overlay): String = when (o) {
     is Overlay.Root -> "Root:${o.root}"
     is Overlay.SurahInfo -> "SurahInfo:${o.start}"
     is Overlay.Recite -> "Recite:${o.review}"
+    is Overlay.Hajj -> "Hajj:${o.start}"
     else -> o::class.java.simpleName
 }
 

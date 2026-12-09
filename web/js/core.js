@@ -31,6 +31,13 @@ export function font(name, url) {
   }
   return fonts.get(name);
 }
+/** Forget a page font that is far from the page on screen (iPhones slow down and run out of memory with hundreds of
+ * fonts registered). It comes back from the phone's cache when needed. */
+export function dropFont(name) {
+  const p = fonts.get(name); if (!p) return;
+  fonts.delete(name);
+  p.then((ff) => document.fonts.delete(ff)).catch(() => {});
+}
 export let meta = null;
 export async function loadMeta() { meta = await json('data/meta.json'); return meta; }
 

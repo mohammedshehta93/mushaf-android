@@ -12,12 +12,22 @@ import kotlin.math.tan
 
 /**
  * A calculation method. Fajr/Isha are sun depression angles; when [ishaMinutes] > 0, Isha is that many
- * minutes after Maghrib instead (Umm al-Qura, Gulf, Qatar).
+ * minutes after Maghrib instead (Umm al-Qura, Gulf, Qatar). [offsets] (minutes, fajr…isha) are added after the
+ * calculation, to match an official timetable.
  */
-class CalcMethod(val id: String, val name: String, val fajr: Double, val isha: Double, val ishaMinutes: Int = 0, val ishaRamadanMinutes: Int = 0)
+class CalcMethod(val id: String, val name: String, val fajr: Double, val isha: Double, val ishaMinutes: Int = 0, val ishaRamadanMinutes: Int = 0,
+                 val offsets: DoubleArray = DoubleArray(6))
 
 object Methods {
+    /**
+     * Bahrain: matched to the official Bahrain timetable as published daily (29 Nov – 5 Dec 2026 checked, every prayer
+     * to the minute): Fajr and Isha at 18°, then the fixed corrections in [CalcMethod.offsets]. See PrayerCalcTest.
+     */
+    val bahrain = CalcMethod("bahrain", "مملكة البحرين (التقويم الرسمي)", 18.0, 18.0,
+        offsets = doubleArrayOf(-61 / 60.0, -51 / 60.0, 71 / 60.0, 11 / 60.0, 40 / 60.0, -43 / 60.0))
+
     val all = listOf(
+        bahrain,
         CalcMethod("umm_alqura", "أم القرى (مكة المكرمة)", 18.5, 0.0, 90, 120),
         CalcMethod("gulf", "منطقة الخليج", 19.5, 0.0, 90),
         CalcMethod("egypt", "الهيئة المصرية العامة للمساحة", 19.5, 17.5),
@@ -29,7 +39,20 @@ object Methods {
         CalcMethod("isna", "أمريكا الشمالية (ISNA)", 15.0, 15.0),
         CalcMethod("turkey", "تركيا (ديانت)", 18.0, 17.0),
     )
-    fun byId(id: String) = all.firstOrNull { it.id == id } ?: all[0]
+    const val AUTO = "auto"
+
+    fun inBahrain(lat: Double, lng: Double) = lat in 25.5..26.45 && lng in 50.3..50.85
+    fun inEgypt(lat: Double, lng: Double) = lat in 22.0..31.7 && lng in 24.7..35.0 && !(lat > 31.2 && lng > 34.22)
+
+    /** «تلقائي حسب البلد»: the country's own method where we have one, else Umm al-Qura. */
+    fun auto(lat: Double, lng: Double): CalcMethod = when {
+        inBahrain(lat, lng) -> bahrain
+        inEgypt(lat, lng) -> byId("egypt")
+        else -> byId("umm_alqura")
+    }
+
+    fun byId(id: String): CalcMethod = all.firstOrNull { it.id == id } ?: all.first { it.id == "umm_alqura" }
+    fun resolve(id: String, lat: Double, lng: Double): CalcMethod = if (id == AUTO) auto(lat, lng) else byId(id)
 }
 
 /** Times of one day as hours from local midnight (e.g. 4.5 = 04:30). */
@@ -124,7 +147,8 @@ object PrayerCalc {
         val night = 24 - (maghrib - sunrise)
         if (f.isNaN() || sunrise - f > night / 2) f = sunrise - night / 2
         if (isha.isNaN() || isha - maghrib > night / 2) isha = maghrib + night / 2
-        return DayTimes(f, sunrise, dhuhr, asr, maghrib, isha)
+        val o = method.offsets.map { it / 60.0 }
+        return DayTimes(f + o[0], sunrise + o[1], dhuhr + o[2], asr + o[3], maghrib + o[4], isha + o[5])
     }
 
     /** Qibla direction in degrees clockwise from true north. */

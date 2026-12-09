@@ -9,6 +9,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
+import kotlinx.coroutines.launch
+import com.shehta.mushaf.data.Adhans
+import com.shehta.mushaf.data.Adhan
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.PlayArrow
+import android.media.MediaPlayer
+import android.media.AudioAttributes
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -129,7 +138,7 @@ private fun TodayTimes(mp: MuslimPrefs, c: MushafColors) {
                     tint = if (mp.adhanOn[i]) c.gharib else c.muted, modifier = Modifier.padding(start = 10.dp).size(20.dp))
             }
         }
-        Text("طريقة الحساب: ${Methods.byId(mp.method).name}${if (mp.hanafiAsr) " · العصر حنفي" else ""}. قارن بمواقيت مسجدك وعدّل بالدقائق من الإعدادات إن لزم.",
+        Text("طريقة الحساب: ${(if (mp.method == Methods.AUTO) "تلقائي — " else "") + Methods.resolve(mp.method, mp.lat, mp.lng).name}${if (mp.hanafiAsr) " · العصر حنفي" else ""}. قارن بمواقيت مسجدك وعدّل بالدقائق من الإعدادات إن لزم.",
             fontSize = 12.sp, color = c.muted, modifier = Modifier.padding(top = 10.dp), lineHeight = 19.sp)
     }
 }
@@ -227,6 +236,14 @@ private fun PrayerSettings(mp: MuslimPrefs, c: MushafColors, context: Context) {
 
         HorizontalDivider(Modifier.padding(vertical = 10.dp))
         Text("طريقة الحساب", fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth().clickable { mp.updateMethod(Methods.AUTO); reschedule() }, verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = mp.method == Methods.AUTO, onClick = { mp.updateMethod(Methods.AUTO); reschedule() })
+            Column {
+                Text("تلقائي حسب البلد", fontSize = 14.sp)
+                Text(if (mp.hasLocation) "الآن: ${Methods.auto(mp.lat, mp.lng).name}" else "البحرين: التقويم الرسمي · مصر: الهيئة المصرية · غيرهما: أم القرى",
+                    fontSize = 12.sp, color = c.muted)
+            }
+        }
         Methods.all.forEach { m ->
             Row(Modifier.fillMaxWidth().clickable { mp.updateMethod(m.id); reschedule() }, verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = mp.method == m.id, onClick = { mp.updateMethod(m.id); reschedule() }); Text(m.name, fontSize = 14.sp)
@@ -262,15 +279,10 @@ private fun PrayerSettings(mp: MuslimPrefs, c: MushafColors, context: Context) {
             if (i != 1) SwitchRow("تنبيه $n", mp.adhanOn[i]) { mp.updateAdhan(i, it); reschedule() }
         }
         AlarmHealth(context, c)
-        Text("صوت الأذان", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        Text(if (mp.adhanSound.isEmpty()) "صوت الإشعار العادي. يمكنك اختيار ملف أذان (MP3) من هاتفك ليُشغَّل كاملًا." else "ملف أذان مختار ✓",
-            fontSize = 13.sp, color = c.muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { soundPicker.launch(arrayOf("audio/*")) }) { Text("اختيار ملف الأذان") }
-            if (mp.adhanSound.isNotEmpty()) TextButton(onClick = { mp.updateAdhanSound("") }) { Text("إزالة") }
-        }
+        AdhanSounds(mp, c, context) { soundPicker.launch(arrayOf("audio/*")) }
         SwitchRow("تذكير بأذكار الصباح والمساء", mp.azkarReminders) { mp.updateAzkarReminders(it); reschedule() }
         SwitchRow("تذكير الجمعة (سورة الكهف)", mp.fridayOn) { mp.updateFriday(it, mp.fridayMinutes); reschedule() }
+        SwitchRow("تذكير العشر من ذي الحجة ويوم عرفة", mp.ashrOn) { mp.updateAshr(it); reschedule() }
         if (mp.fridayOn) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             listOf(7, 8, 9, 10, 11).forEach { h ->
                 FilterChip(selected = mp.fridayMinutes == h * 60, onClick = { mp.updateFriday(true, h * 60); reschedule() }, label = { Text("${h.ar()} صباحًا") })
@@ -311,6 +323,71 @@ private fun PrayerSettings(mp: MuslimPrefs, c: MushafColors, context: Context) {
 
 
 /** Shows the next scheduled adhan and how late the last one arrived, plus the fixes for aggressive battery savers. */
+@Composable
+private fun AdhanSounds(mp: MuslimPrefs, c: MushafColors, context: Context, pickFile: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf("") }          // id being downloaded
+    var playing by remember { mutableStateOf("") }       // id being previewed
+    var refresh by remember { mutableIntStateOf(0) }
+    val player = remember { arrayOfNulls<MediaPlayer>(1) }
+    fun stopPreview() { player[0]?.release(); player[0] = null; playing = "" }
+    DisposableEffect(Unit) { onDispose { stopPreview() } }
+    fun preview(a: Adhan) {
+        val same = playing == a.id
+        stopPreview()
+        if (same) return
+        playing = a.id
+        player[0] = try {
+            MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                if (Adhans.isDownloaded(context, a)) setDataSource(context, Uri.parse(Adhans.uri(context, a))) else setDataSource(a.url)
+                setOnPreparedListener { it.start() }
+                setOnCompletionListener { stopPreview() }
+                setOnErrorListener { _, _, _ -> Toast.makeText(context, "تعذّر التشغيل — تحقق من الاتصال", Toast.LENGTH_SHORT).show(); stopPreview(); true }
+                prepareAsync()
+            }
+        } catch (e: Exception) { playing = ""; null }
+    }
+    val chosen = remember(mp.adhanSound, refresh) { Adhans.selected(context, mp.adhanSound) }
+
+    Text("صوت الأذان", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+    Text(when {
+        mp.adhanSound.isEmpty() -> "الآن: صوت الإشعار العادي. اختر أذانًا ليُشغَّل كاملًا وقت الصلاة."
+        chosen != null -> "الآن: ${chosen.name} ✓"
+        else -> "الآن: ملف من هاتفك ✓"
+    }, fontSize = 13.sp, color = c.muted)
+    Adhans.all.forEach { a ->
+        val sel = chosen?.id == a.id
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { preview(a) }) {
+                Icon(if (playing == a.id) Icons.Filled.Stop else Icons.Filled.PlayArrow, if (playing == a.id) "إيقاف" else "استماع")
+            }
+            Column(Modifier.weight(1f)) {
+                Text(a.name, fontSize = 15.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, color = if (sel) c.gharib else c.ink)
+                if (!Adhans.isDownloaded(context, a)) Text("يُنزَّل مرة واحدة (${a.sizeMb} م.ب)", fontSize = 12.sp, color = c.muted)
+            }
+            when {
+                sel -> Text("مختار ✓", color = c.gharib, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
+                busy == a.id -> Text("جارٍ التنزيل…", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(end = 8.dp))
+                else -> TextButton(enabled = busy.isEmpty(), onClick = {
+                    busy = a.id
+                    scope.launch {
+                        val ok = Adhans.download(context, a)
+                        busy = ""
+                        if (ok) { mp.updateAdhanSound(Adhans.uri(context, a)); refresh++ }
+                        else Toast.makeText(context, "تعذّر التنزيل — تحقق من الاتصال وحاول مرة أخرى", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("اختيار") }
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = pickFile) { Text("ملف من هاتفي") }
+        if (mp.adhanSound.isNotEmpty()) TextButton(onClick = { mp.updateAdhanSound("") }) { Text("صوت الإشعار العادي") }
+    }
+    Text(Adhans.SRC, fontSize = 11.sp, color = c.muted)
+}
+
 @Composable
 private fun AlarmHealth(context: Context, c: MushafColors) {
     val log = PrayerAlarms.log(context)

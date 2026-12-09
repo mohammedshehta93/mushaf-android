@@ -1,5 +1,5 @@
 // تِبيان — web version (iPhone / any browser). Same data and fonts as the Android app.
-import { $, $$, ar, esc, store, json, font, loadMeta, normalize, toast, ui, isIOS, standalone, library } from './core.js';
+import { $, $$, ar, esc, store, json, font, dropFont, loadMeta, normalize, toast, ui, isIOS, standalone, library } from './core.js';
 import { openHome, prayerChip } from './tools.js';
 import { startReading, intentionOptionsHtml, handleIntentionOption, whatsNew } from './extra.js';
 import { nuzulHtml, wireFull } from './surahs.js';
@@ -33,9 +33,17 @@ async function renderPage(el, n) {
   if (el.dataset.state === 'done' || el.dataset.state === 'loading') return;
   el.dataset.state = 'loading';
   let lines;
-  try {
-    [lines] = await Promise.all([json(`data/pages/${n}.json`), font(`p${n}`, `fonts/p${n}.woff2`), font('bsml', 'fonts/bsml.woff2')]);
-  } catch (e) { el.dataset.state = ''; el.innerHTML = '<div class="pno">تعذّر تحميل الصفحة — تحقق من الاتصال</div>'; return; }
+  try { lines = await json(`data/pages/${n}.json`); } catch (e) { el.dataset.state = ''; el.innerHTML = '<div class="pno">تعذّر تحميل الصفحة — تحقق من الاتصال</div>'; return; }
+  // the Mushaf font of this page. Some iPhones block web fonts (Lockdown Mode) or never finish loading them: then the
+  // page is drawn with the phone's own font (same words, same lines) instead of staying empty, and is redrawn with the
+  // Mushaf font if it arrives later.
+  const fp = Promise.all([font(`p${n}`, `fonts/p${n}.woff2`), font('bsml', 'fonts/bsml.woff2')])
+    .then(() => fontWorks(`p${n}`, lines.find((l) => l.t === 'x')?.g || '')).catch(() => false);
+  const ok = await Promise.race([fp, new Promise((r) => setTimeout(() => r(null), fontsBlocked ? 400 : 7000))]);
+  if (ok === false) fontsBlocked = true;
+  const plain = !ok && !!lines.find((l) => l.t === 'x')?.f;
+  if (!ok) fp.then((good) => { if (good && el.dataset.plain === '1') { fontsBlocked = false; unrender(el); renderPage(el, n); } });
+  el.dataset.plain = plain ? '1' : '';
   const inner = document.createElement('div'); inner.className = 'page-inner';
   el.innerHTML = ''; el.appendChild(inner);
   const W = inner.clientWidth, H = inner.clientHeight;
@@ -60,7 +68,10 @@ async function renderPage(el, n) {
       measureCtx.font = '100px bsml';
       const w = measureCtx.measureText(BASMALA).width || 1;
       const bs = Math.min((100 * contentW * 0.7) / w, lineH * 1.05);
-      d.innerHTML = `<div class="bsml" style="width:100%;font-size:${bs}px">${BASMALA}</div>`;
+      d.innerHTML = plain ? `<div style="width:100%;text-align:center;font-family:${SYS_FONT};font-size:${lineH * 0.5}px">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div>`
+        : `<div class="bsml" style="width:100%;font-size:${bs}px">${BASMALA}</div>`;
+    } else if (plain) {
+      plainLine(d, l, contentW, lineH, special);
     } else {
       d.style.fontFamily = `p${n}`; d.style.fontSize = `${size}px`;
       const px = (nat[i] * size) / 100;
@@ -79,7 +90,8 @@ async function renderPage(el, n) {
     frag.appendChild(d);
   });
   inner.appendChild(frag);
-  fitInk(el, n);
+  if (!plain) fitInk(el, n);
+  else if (!plainNoted && n === current) (plainNoted = true, toast('الخط المصحفي محجوب في هذا المتصفح (مثل «نمط المنع» في الآيفون)، فتظهر الصفحة بخط الهاتف'));
   // like the printed page: juz and surah on top, hizb and page number at the bottom
   const head = document.createElement('div'); head.className = 'pghead';
   head.innerHTML = `<span>الجزء ${JUZ_NAMES[juzOfPage(n) - 1]}</span><span>${esc(surahOfPage(n).name)}</span>`;
@@ -111,6 +123,32 @@ function fitInk(el, n) {
     else dx = r > maxX ? maxX - r : minX - l;
     d.style.transform = `translateX(${dx}px)` + (k < 1 ? ` scaleX(${k})` : '') + (d.style.transform ? ` ${d.style.transform}` : '');
   });
+}
+
+const SYS_FONT = '-apple-system, "Geeza Pro", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif';
+let fontsBlocked = false, plainNoted = false;
+/** Is the web font really used? (In Lockdown Mode the font can load and still not be used.) */
+function fontWorks(name, sample) {
+  if (!sample) return true;
+  measureCtx.font = `100px ${name}, serif`; const a = measureCtx.measureText(sample).width;
+  measureCtx.font = '100px serif'; const b = measureCtx.measureText(sample).width;
+  return Math.abs(a - b) > 0.5;
+}
+/** A text line drawn with the phone's font: the same words on the same line, each tappable like the Mushaf glyphs. */
+function plainLine(d, l, contentW, lineH, special) {
+  // ۡ (the Uthmani sukun) is missing from some phone fonts: the ordinary sukun is the same mark
+  const parts = l.k.map(([s, a, w], j) => (w === 0 ? `﴿${ar(a)}﴾` : l.f[j].replace(/\u06E1/g, '\u0652')));
+  measureCtx.font = `100px ${SYS_FONT}`;
+  const nat = parts.reduce((t, p) => t + (p ? measureCtx.measureText(p + ' ').width : 0), 0) || 1;
+  const size = Math.min(lineH * 0.55, (100 * contentW * 0.98) / nat);
+  d.style.fontFamily = SYS_FONT; d.style.fontSize = `${size}px`;
+  if (!special && (nat * size) / 100 > contentW * 0.8) d.classList.add('full'); else d.style.gap = `${size * 0.25}px`;
+  d.innerHTML = l.k.map(([s, a, w], j) => {
+    if (!parts[j]) return '';
+    const m = l.m[j]; const g = m >= 0 ? m : m <= -2 ? -(m + 2) : -1;
+    const cls = w === 0 ? 'mk' : m >= 0 ? 'gh' : '';
+    return `<span class="${cls}" style="line-height:1.6" data-s="${s}" data-a="${a}" data-w="${w}" data-g="${g}" data-sa="${s}:${a}">${esc(parts[j])}</span>`;
+  }).join('');
 }
 
 function unrender(el) { el.innerHTML = ''; el.dataset.state = ''; }
@@ -146,7 +184,7 @@ function pageEl(n) { return pager.children[n - 1]; }
 
 function ensureAround(n) {
   for (let k = Math.max(1, n - 2); k <= Math.min(PAGES, n + 2); k++) renderPage(pageEl(k), k);
-  $$('.page[data-state="done"]', pager).forEach((el) => { if (Math.abs(+el.dataset.n - n) > 4) unrender(el); });
+  $$('.page[data-state="done"]', pager).forEach((el) => { if (Math.abs(+el.dataset.n - n) > 4) { unrender(el); dropFont(`p${el.dataset.n}`); } });
 }
 
 let pageChanges = 0;

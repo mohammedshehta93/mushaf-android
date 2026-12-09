@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Topic
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.AutoStories
@@ -173,6 +174,7 @@ fun HomeScreen(mp: MuslimPrefs, c: MushafColors, lastPage: Int, onBack: (() -> U
                     Triple("hijri", Icons.Filled.CalendarMonth, "التقويم الهجري"),
                     Triple("ramadan", Icons.Filled.NightsStay, "رمضان"),
                     Triple("zakat", Icons.Filled.Calculate, "الزكاة"),
+                    Triple("hajj", Icons.Filled.Flight, "دليل الحج\nوالعمرة"),
                 ),
                 "طلب العلم" to listOf(
                     Triple("sheikhs", Icons.Filled.School, "الشيوخ والدروس"),
@@ -223,7 +225,7 @@ fun HomeScreen(mp: MuslimPrefs, c: MushafColors, lastPage: Int, onBack: (() -> U
                     Text("يوم الجمعة", fontWeight = FontWeight.Bold)
                     Text("اقرأ سورة الكهف وأكثِر من الصلاة على النبي ﷺ — اضغط لفتح السورة.", fontSize = 14.sp)
                 }
-                if (soon != null) Card2(c, Modifier.padding(top = if (friday) 8.dp else 0.dp).clickable { onPick("hijri") }) {
+                if (soon != null) Card2(c, Modifier.padding(top = if (friday) 8.dp else 0.dp).clickable { onPick(if (soon.month == 12 && soon.day <= 10) "hajj" else "hijri") }) {
                     Text(if (soon.day == hijri.day) "اليوم: ${soon.title}" else "قريبًا: ${soon.title}", fontWeight = FontWeight.Bold)
                     if (soon.note.isNotEmpty()) Text(soon.note, fontSize = 14.sp, color = c.muted)
                 } else if (Hijri.isWhiteDay(hijri) || hijri.day == 12) Card2(c, Modifier.padding(top = if (friday) 8.dp else 0.dp)) {

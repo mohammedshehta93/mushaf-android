@@ -173,7 +173,7 @@ class MuslimPrefs(context: Context) {
     var cityName by mutableStateOf(sp.getString("p_city", "") ?: ""); private set
     var lat by mutableStateOf(sp.getFloat("p_lat", 0f).toDouble()); private set
     var lng by mutableStateOf(sp.getFloat("p_lng", 0f).toDouble()); private set
-    var method by mutableStateOf(sp.getString("p_method", "umm_alqura") ?: "umm_alqura"); private set
+    var method by mutableStateOf(sp.getString("p_method", Methods.AUTO) ?: Methods.AUTO); private set
     var hanafiAsr by mutableStateOf(sp.getBoolean("p_hanafi", false)); private set
     var adjustments by mutableStateOf(IntArray(6) { sp.getInt("p_adj$it", 0) }); private set
     var hijriAdjust by mutableStateOf(sp.getInt("hijriAdj", 0)); private set
@@ -197,6 +197,9 @@ class MuslimPrefs(context: Context) {
     var fridayOn by mutableStateOf(sp.getBoolean("fridayOn", true)); private set
     var fridayMinutes by mutableStateOf(sp.getInt("fridayAt", 9 * 60)); private set
     var azkarReminders by mutableStateOf(sp.getBoolean("azkarRem", true)); private set
+    /** Reminders of the first ten days of Dhu al-Hijjah (on the 1st) and of the day of Arafah (on the 8th). */
+    var ashrOn by mutableStateOf(sp.getBoolean("ashrOn", true)); private set
+    fun updateAshr(v: Boolean) { ashrOn = v; sp.edit().putBoolean("ashrOn", v).apply() }
     fun updateAdhan(i: Int, on: Boolean) {
         adhanOn = adhanOn.copyOf().also { it[i] = on }
         sp.edit().putBoolean("adhan$i", on).apply()
@@ -215,7 +218,7 @@ class MuslimPrefs(context: Context) {
         val tz = TimeZone.getDefault().getOffset(date.time) / 3_600_000.0
         val ramadan = Hijri.of(date, hijriAdjust).month == 9
         val t = PrayerCalc.compute(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH), lat, lng, tz,
-            Methods.byId(method), if (hanafiAsr) 2 else 1, ramadan)
+            Methods.resolve(method, lat, lng), if (hanafiAsr) 2 else 1, ramadan)
         val a = adjustments
         return DayTimes(t.fajr + a[0] / 60.0, t.sunrise + a[1] / 60.0, t.dhuhr + a[2] / 60.0, t.asr + a[3] / 60.0, t.maghrib + a[4] / 60.0, t.isha + a[5] / 60.0)
     }

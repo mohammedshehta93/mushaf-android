@@ -22,6 +22,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.shehta.mushaf.MainActivity
 import com.shehta.mushaf.R
+import com.shehta.mushaf.data.Hajj
+import com.shehta.mushaf.data.Hijri
 import com.shehta.mushaf.data.MuslimPrefs
 import com.shehta.mushaf.data.PrayerCalc
 import com.shehta.mushaf.data.Quran
@@ -65,6 +67,11 @@ object PrayerAlarms {
             }
             set(context, am, 101, c.timeInMillis, Intent(context, AlarmReceiver::class.java).setAction("friday"))
         }
+        // the first ten days of Dhu al-Hijjah (on the 1st) and the day of Arafah (the day before, on the 8th), at 9:00
+        cancel(context, am, 105)
+        if (mp.ashrOn) nextAshr(mp)?.let { (at, kind) ->
+            set(context, am, 105, at, Intent(context, AlarmReceiver::class.java).setAction("ashr").putExtra("kind", kind))
+        }
         // morning azkar (30 min after Fajr) and evening azkar (30 min after Asr)
         cancel(context, am, 102); cancel(context, am, 103)
         if (mp.azkarReminders && mp.hasLocation) {
@@ -73,6 +80,17 @@ object PrayerAlarms {
                 if (at != null) set(context, am, code, at, Intent(context, AlarmReceiver::class.java).setAction(action))
             }
         }
+    }
+
+    /** The next 1st or 8th of Dhu al-Hijjah at 9:00 (with the reader's Hijri correction): (time, 0 = the ten / 1 = Arafah). */
+    private fun nextAshr(mp: MuslimPrefs): Pair<Long, Int>? {
+        val now = System.currentTimeMillis()
+        for (d in 0..400) {
+            val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, d); set(Calendar.HOUR_OF_DAY, 9); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+            val h = Hijri.of(c.time, mp.hijriAdjust)
+            if (h.month == 12 && (h.day == 1 || h.day == 8) && c.timeInMillis > now) return c.timeInMillis to (if (h.day == 1) 0 else 1)
+        }
+        return null
     }
 
     private fun nextDaily(mp: MuslimPrefs, prayer: Int, plusMinutes: Int): Long? {
@@ -165,6 +183,12 @@ object PrayerAlarms {
             }
             "friday" -> notify(context, 11, CH_REMIND, "يوم الجمعة", "اقرأ سورة الكهف، وأكثِر من الصلاة على النبي ﷺ.", open(context, 31, page = KAHF_PAGE))
             "azkar_morning" -> notify(context, 12, CH_REMIND, "أذكار الصباح", "«ألا بذكر الله تطمئن القلوب»", open(context, 32, screen = "azkar_morning"))
+            "ashr" -> {
+                val kind = intent.getIntExtra("kind", 0)
+                val h = Hajj.byId("ashr")?.hadiths?.getOrNull(kind)
+                if (h != null) notify(context, 15, CH_REMIND, if (kind == 0) "دخلت العشر الأوائل من ذي الحجة" else "غدًا يوم عرفة",
+                    h.text + "\n" + h.source, open(context, 36, screen = "hajj:ashr"))
+            }
             "azkar_evening" -> notify(context, 13, CH_REMIND, "أذكار المساء", "«فاذكروني أذكركم»", open(context, 33, screen = "azkar_evening"))
         }
         scheduleAll(context)

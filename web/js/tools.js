@@ -1,6 +1,6 @@
 // أدوات المسلم: المواقيت، القبلة، الأذكار، السبحة، التقويم الهجري، رمضان، حديث اليوم، الأسماء الحسنى، الزكاة.
 import { $, $$, ar, esc, store, json, normalize, toast, ui, isIOS, library } from './core.js';
-import { METHODS, NAMES, method, compute, qibla, distanceToKaaba, fmt, CITIES } from './prayer.js';
+import { METHODS, NAMES, AUTO, resolve, autoMethod, compute, qibla, distanceToKaaba, fmt, CITIES } from './prayer.js';
 import { app } from './app.js';
 import { hadithHtml, openVirtues, openHadithLibrary, openEnglish } from './extra.js';
 import { openHadithCheck } from './hadith.js';
@@ -40,7 +40,7 @@ function findHijri(y, m, d) {
 const loc = () => store.get('loc', null);
 export function times(date = new Date()) {
   const l = loc(); if (!l) return null;
-  const t = compute(date, l.lat, l.lng, -date.getTimezoneOffset() / 60, method(store.get('method', 'umm_alqura')),
+  const t = compute(date, l.lat, l.lng, -date.getTimezoneOffset() / 60, resolve(store.get('method', AUTO), l.lat, l.lng),
     store.get('hanafi', false) ? 2 : 1, hijri(date).m === 9);
   const adj = store.get('padj', [0, 0, 0, 0, 0, 0]);
   return t.map((h, i) => h + adj[i] / 60);
@@ -65,7 +65,7 @@ export function prayerChip() { const n = nextPrayer(); return n ? ` · ${NAMES[n
 const HOME_SECTIONS = [
   ['القرآن الكريم', [['index', '☰', 'فهرس المصحف'], ['virtues', '💚', 'فضل القرآن'], ['surahinfo', '📖', 'مقاصد السور وأسباب النزول'], ['search', '🔍', 'البحث في القرآن'], ['tajweed', '🗣', 'تعلّم التجويد'], ['notebook', '📝', 'دفتر التدبّر'], ['marks', '🔖', 'العلامات']]],
   ['الصلاة والعبادات اليومية', [['prayer', '🕰', 'مواقيت الصلاة'], ['qibla', '🧭', 'القبلة'], ['azkar', '📿', 'الأذكار'], ['tasbih', '👆', 'السبحة'],
-    ['hijri', '🗓', 'التقويم الهجري'], ['ramadan', '🌙', 'رمضان'], ['zakat', '🧮', 'الزكاة']]],
+    ['hijri', '🗓', 'التقويم الهجري'], ['ramadan', '🌙', 'رمضان'], ['zakat', '🧮', 'الزكاة'], ['hajj', '🕋', 'دليل الحج والعمرة']]],
   ['طلب العلم', [['sheikhs', '🎓', 'الشيوخ والدروس'], ['poems', '📜', 'المتون والمنظومات'], ['hadiths', '❝', 'الأحاديث المشروحة'], ['hadithcheck', '✔', 'تحقّق من حديث'], ['names', '✨', 'أسماء الله الحسنى']]],
   ['English', [['english', '🌍', 'English corner']]],
   ['استمع', [['radio', '📻', 'إذاعات القرآن']]],
@@ -114,7 +114,7 @@ export function openHome() {
         const g = e.target.closest('[data-go]'); if (!g) return;
         ({
           prayer: () => openPrayer(), qibla: openQibla, azkar: () => openAzkar(), tasbih: openTasbih, hijri: openHijri,
-          ramadan: openRamadan, names: openNames, zakat: openZakat, radio: () => openRadio(0), nasheed: () => openRadio(1),
+          ramadan: openRamadan, names: openNames, zakat: openZakat, hajj: () => import('./hajj.js').then((m) => m.openHajj()), radio: () => openRadio(0), nasheed: () => openRadio(1),
           sheikhs: openSheikhs, poems: openPoems, tajweed: openTajweed, virtues: openVirtues, hadiths: openHadithLibrary, hadithcheck: openHadithCheck, surahinfo: () => openSurahInfo(), notebook: openNotebook, mushaf: () => app.goTo(app.current()), english: openEnglish, settings: app.openSettings, tafsir: () => app.openTafsir?.(), index: () => app.openIndex(), search: app.openSearch,
           marks: () => app.openIndex('marks'), share: app.shareApp,
         })[g.dataset.go]?.();
@@ -136,7 +136,7 @@ export function openPrayer(tab) {
         body.innerHTML = `<div class="muted">${hijriText(hijri())}</div>
           ${n ? `<div class="card"><div class="muted">الصلاة القادمة</div><div style="font-size:22px;font-weight:700;color:var(--gharib)">${NAMES[n.i]} — بعد ${countdown(n.at - Date.now())}</div></div>` : ''}
           <table class="times">${t.map((h, i) => `<tr class="${n && n.i === i ? 'next' : ''}"><td>${NAMES[i]}</td><td style="text-align:left">${fmt(h)}</td></tr>`).join('')}</table>
-          <p class="muted" style="line-height:1.7">طريقة الحساب: ${esc(method(store.get('method', 'umm_alqura')).name)}. قارن بمواقيت مسجدك وعدّل بالدقائق من الإعدادات إن لزم.
+          <p class="muted" style="line-height:1.7">طريقة الحساب: ${store.get('method', AUTO) === AUTO ? 'تلقائي — ' : ''}${esc(resolve(store.get('method', AUTO), loc().lat, loc().lng).name)}. قارن بمواقيت مسجدك وعدّل بالدقائق من الإعدادات إن لزم.
           ${isIOS ? '<br>تنبيهات الأذان متاحة في تطبيق الأندرويد؛ في الآيفون تظهر المواقيت والعدّاد هنا.' : ''}</p>`;
       } else if (id === 'track') {
         const log = store.get('plog', {});
@@ -150,11 +150,12 @@ export function openPrayer(tab) {
         draw();
         body.onclick = (e) => { const b = e.target.closest('[data-d]'); if (!b) return; log[b.dataset.d] = (log[b.dataset.d] || 0) ^ (1 << +b.dataset.i); store.set('plog', log); draw(); };
       } else {
-        const m = store.get('method', 'umm_alqura'), adj = store.get('padj', [0, 0, 0, 0, 0, 0]);
+        const m = store.get('method', AUTO), adj = store.get('padj', [0, 0, 0, 0, 0, 0]);
         body.innerHTML = `<b>الموقع</b><div class="muted">${loc() ? `${esc(loc().name)} (${loc().lat.toFixed(3)}، ${loc().lng.toFixed(3)})` : 'لم يُحدَّد بعد'}</div>
           <div class="row" style="gap:8px;margin:8px 0"><button class="btn" data-geo>📍 موقعي الحالي</button></div>
           <input class="input" placeholder="أو ابحث عن مدينتك" data-cq><div data-cities></div>
           <b style="display:block;margin-top:14px">طريقة الحساب</b>
+          <button class="item" data-m="${AUTO}"><span class="ic">${m === AUTO ? '◉' : '○'}</span>تلقائي حسب البلد<span class="muted" style="margin-inline-start:6px;font-size:12px">${loc() ? `(الآن: ${esc(autoMethod(loc().lat, loc().lng).name)})` : '(البحرين: الرسمي · مصر: الهيئة المصرية)'}</span></button>
           ${METHODS.map((x) => `<button class="item" data-m="${x.id}"><span class="ic">${x.id === m ? '◉' : '○'}</span>${esc(x.name)}</button>`).join('')}
           <button class="item" data-hanafi><span class="ic">${store.get('hanafi', false) ? '☑' : '☐'}</span>حساب العصر على المذهب الحنفي</button>
           <b style="display:block;margin-top:14px">تعديل بالدقائق</b>

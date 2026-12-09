@@ -170,5 +170,7 @@ def apply(D, OUT, pages, surahs, words_text):
     surah_info.build(D, OUT)                 # surah aims and revelation reports (six books, sahih/hasan)
     import similar
     similar.build(D, OUT)                    # ayahs sharing a run of words (from the official text only)
+    import hajj_prep, os
+    hajj_prep.build(D, OUT, os.path.dirname(os.path.abspath(__file__)))   # hajj & umrah guide (Ibn Baz, Ibn Uthaymeen, hadiths)
     import shutil, os
     shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "content", "whatsnew.json"), f"{OUT}/whatsnew.json")
